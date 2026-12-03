@@ -20,9 +20,9 @@ export function useUploadFile() {
     });
 
     const raw = await res.text();
-    let body: { message?: string; token?: string };
+    let body: { message?: string | string[]; token?: string };
     try {
-      body = raw ? (JSON.parse(raw) as { message?: string; token?: string }) : {};
+      body = raw ? (JSON.parse(raw) as { message?: string | string[]; token?: string }) : {};
     } catch {
       throw new Error(
         raw.trim().slice(0, 200) || `Upload failed (HTTP ${res.status})`,
@@ -30,7 +30,12 @@ export function useUploadFile() {
     }
 
     if (!res.ok) {
-      throw new Error(body.message ?? "Upload failed");
+      // Visible in the browser DevTools console for diagnosing upload failures.
+      console.error(`[upload] "${file.name}" failed with HTTP ${res.status}`, body);
+      const message = Array.isArray(body.message)
+        ? body.message.join(", ")
+        : body.message;
+      throw new Error(message || `Upload failed (HTTP ${res.status})`);
     }
 
     if (!body.token) {
