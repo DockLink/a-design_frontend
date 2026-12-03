@@ -51,21 +51,43 @@ export async function POST(req: NextRequest) {
     ? (toNodeReadable(req.body) as unknown as BodyInit)
     : undefined;
 
-  const res = await fetch(`${BACKEND_API_URL}/storage/upload`, {
-    method: "POST",
-    headers: {
-      Authorization: authorization,
-      ...(contentType ? { "content-type": contentType } : {}),
-    },
-    body,
-    // @ts-expect-error — Node.js fetch (undici) supports duplex streaming.
-    duplex: "half",
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BACKEND_API_URL}/storage/upload`, {
+      method: "POST",
+      headers: {
+        Authorization: authorization,
+        ...(contentType ? { "content-type": contentType } : {}),
+      },
+      body,
+      // @ts-expect-error — Node.js fetch (undici) supports duplex streaming.
+      duplex: "half",
+      cache: "no-store",
+    });
+  } catch (err) {
+    // Backend unreachable (down, wrong BACKEND_API_URL, DNS, timeout…).
+    const cause =
+      err instanceof Error
+        ? `${err.message}${err.cause instanceof Error ? ` (${err.cause.message})` : ""}`
+        : String(err);
+    console.error("[storage/upload] Backend request failed:", cause);
+    return NextResponse.json(
+      {
+        statusCode: 502,
+        error: "BackendUnreachable",
+        message: `Upload service unreachable: ${cause}`,
+      },
+      { status: 502 },
+    );
+  }
 
   const responseBody = await parseResponseBody(res);
 
   if (!res.ok) {
+    console.error(
+      `[storage/upload] Backend responded ${res.status}:`,
+      JSON.stringify(responseBody),
+    );
     return NextResponse.json(responseBody, { status: res.status });
   }
 
